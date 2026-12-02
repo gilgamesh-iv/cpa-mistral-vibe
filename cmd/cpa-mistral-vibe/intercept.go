@@ -18,6 +18,8 @@ import (
 //   - developer role        -> system        (Mistral rejects "developer")
 //   - reasoning_effort medium -> high         (most Mistral models reject "medium")
 //   - drop assistant reasoning_content         (Mistral 422s on it in history)
+//   - drop store                               (Mistral rejects unknown fields)
+//   - zai thinking.enabled -> reasoning_effort high (Mistral rejects thinking)
 //   - inject metadata Vibe telemetry block     (billing: vibe_budget, else 402)
 //   - optional, off by default: cap images per request (images.go)
 
@@ -135,6 +137,25 @@ func applyRequestFixes(payload []byte) ([]byte, bool) {
 		}
 		if cfg := loadConfig(); cfg.StripExcessImages && stripExcessImages(msgs, cfg.MaxImages) {
 			changed = true
+		}
+	}
+	if _, ok := doc["store"]; ok {
+		delete(doc, "store")
+		changed = true
+	}
+	// Pi's zai-thinking wire shape is not a Mistral field. Remove it in every
+	// case; transcribe only enabled -> high, and only when the client did not
+	// already choose a reasoning_effort. Upstream zai-glm-5-3 rejects
+	// reasoning_effort none/minimal (supported: low/high/max), so disabled has
+	// no faithful transcription and is dropped with the field itself.
+	if thinking, ok := doc["thinking"]; ok {
+		_, hasReasoningEffort := doc["reasoning_effort"]
+		delete(doc, "thinking")
+		changed = true
+		if obj, ok := thinking.(map[string]any); ok && !hasReasoningEffort {
+			if typ, _ := obj["type"].(string); typ == "enabled" {
+				doc["reasoning_effort"] = "high"
+			}
 		}
 	}
 	if eff, _ := doc["reasoning_effort"].(string); eff == "medium" {

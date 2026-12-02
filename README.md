@@ -81,6 +81,10 @@ such as Codex):
 - `reasoning_effort: medium` / `reasoning.effort: medium` → `high` (most
   Mistral models reject `medium`).
 - Drop `reasoning_content` from assistant history (Mistral 422s on it).
+- Drop `store` and the zai `thinking` object (Mistral rejects both as extra
+  fields). `thinking.type: enabled` becomes `reasoning_effort: high` unless the
+  client already supplied `reasoning_effort`; `disabled` is only dropped because
+  the upstream models do not accept `reasoning_effort: none`.
 
 **Response** fix (via the `response_before_translator` capability): when a model
 reasons, Mistral returns `content` as a list of thinking/text chunks; the plugin
